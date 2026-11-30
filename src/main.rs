@@ -291,6 +291,9 @@ fn print_both_hands(player_hand: &Vec<Card>, house_hand: &Vec<Card>, house_hole_
     );
 }
 
+/// Prints the round end screen based on the given hands and wager.
+fn print_round_end_screen(  )
+
 impl Card {
     fn render(&self, hidden: bool) -> String {
         if hidden {
@@ -498,8 +501,6 @@ fn main() {
             println!();
             print_both_hands(&player_hand, &house_hand, false);
 
-            await_enter();
-
             round_state = RoundState::Over;
         }
 
@@ -597,12 +598,12 @@ fn main() {
 
         if round_state == RoundState::Over && game_end_type == None {
             // Prompt for new round
-            println!();
+            //println!();
 
             let mut another_round_input: String = String::new();
 
             'another_round_loop: while another_round_input != "y" && another_round_input != "n" {
-                print!("Another round? [Y/n]: ");
+                print!("{}", "Another round? [Y/n]: ".white().dimmed());
                 io::stdout().flush().unwrap();
 
                 another_round_input.clear();
@@ -627,20 +628,21 @@ fn main() {
     }
 
     // End screen
+    clear_screen();
     println!("{}", banner);
 
     match game_end_type {
         None => (), // This shouldn't happen
         Some(GameEndType::PlayerQuit) => {
-            clear_screen();
-            println!("@@@ player quit");
+            println!("{}", "SEE YOU!".magenta().bold());
         }
         Some(GameEndType::PlayerBankrupt) => {
-            clear_screen();
-            println!("@@@ player bankrupt");
-            await_enter();
+            println!("{}", "YOU'VE GONE BANKRUPT!".red().bold());
         }
     }
 
     println!("@@@ cool end screen!!");
+
+    println!();
+    await_enter();
 }

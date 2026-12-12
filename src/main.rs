@@ -1,6 +1,11 @@
 use colored::Colorize;
 use rand::{random_bool, random_range};
-use std::{cmp, env, error::Error, fmt, io, io::Write};
+use std::{
+    env,
+    error::Error,
+    fmt,
+    io::{self, Write},
+};
 
 #[derive(Debug)]
 enum InvalidArgError {
@@ -57,6 +62,14 @@ enum RoundState {
 enum GameEndType {
     PlayerBankrupt,
     PlayerQuit,
+}
+
+/// These mean whether the round's outcome was favorable for the player.
+#[derive(Debug, PartialEq)]
+enum GameEndPolarity {
+    Positive,
+    Negative,
+    Neutral,
 }
 
 #[derive(Debug, PartialEq, Clone)]
@@ -207,6 +220,11 @@ fn render_hand(hand: &Vec<Card>, hidden_indices: Option<Vec<usize>>) -> String {
     )
 }
 
+/// Shorthand for rendering the display of the currency.
+fn render_currency(amount: i32) -> String {
+    format!("{}", format!("{} Doubloons", amount).cyan().bold())
+}
+
 /// Takes action input from the player for the current round, and returns the corresponding PlayerAction if it was valid and None otherwise.
 fn take_action_input() -> Option<PlayerAction> {
     let mut input = String::new();
@@ -291,8 +309,80 @@ fn print_both_hands(player_hand: &Vec<Card>, house_hand: &Vec<Card>, house_hole_
     );
 }
 
-/// Prints the round end screen based on the given hands and wager.
-fn print_round_end_screen(  )
+/// Prints the round end screen based on the round state and wager.
+fn print_round_end_screen(round_state: RoundState, current_wager: i32) {
+    let mut title_text = String::new();
+    let mut body_text = String::new();
+    let mut polarity: GameEndPolarity = GameEndPolarity::Neutral;
+
+    match round_state {
+        // Cases to handle:
+        //
+        // -- BLACKJACK
+        // 1. House blackjack
+        // 2. Player blackjack
+        // 3. Blackjack push
+        //
+        // -- REGULAR
+        // 1. Player bust
+        // 2. Player win (greater sum than house)
+        // 3. House win (greater sum than player)
+        // 4. House bust
+        // 5. Push
+
+        // Handle blackjacks first
+        RoundState::PlayerBlackjack => {
+            title_text = "You have a blackjack!".to_owned();
+            polarity = GameEndPolarity::Positive;
+        }
+        RoundState::HouseBlackjack => {
+            title_text = "The house has a blackjack!".to_owned();
+            polarity = GameEndPolarity::Negative;
+        }
+        RoundState::BothBlackjack => {
+            title_text = "It's a push! Both you and the house have blackjacks.".to_owned();
+            polarity = GameEndPolarity::Neutral;
+        }
+
+        // Normal cases
+        RoundState::PlayerBust => {
+            title_text = "You busted! Your hand's sum went over 21.".to_owned();
+            polarity = GameEndPolarity::Negative;
+        }
+
+        // Catastrophic failure that shouldn't happen
+        _ => (),
+    }
+
+    // All caps and bold formatting (this has to go BEFORE the coloring)
+    title_text = format!("{}", title_text.to_uppercase().bold());
+
+    // Title text coloring based on polarity & set body texts
+    match polarity {
+        GameEndPolarity::Positive => {
+            title_text = format!("{}", title_text.green());
+            body_text = format!(
+                "You won {}, getting back double your wager!",
+                render_currency(current_wager)
+            );
+        }
+        GameEndPolarity::Negative => {
+            title_text = format!("{}", title_text.red());
+            body_text = format!("You lost your wager of {}.", render_currency(current_wager));
+        }
+        GameEndPolarity::Neutral => {
+            title_text = format!("{}", title_text.yellow());
+            body_text = format!(
+                "You got back your wager of {}.",
+                render_currency(current_wager)
+            );
+        }
+    }
+
+    // Print the output
+    println!("{}", title_text);
+    println!("{}", body_text);
+}
 
 impl Card {
     fn render(&self, hidden: bool) -> String {
@@ -391,7 +481,7 @@ fn main() {
     println!(
         "{}{}{}",
         "Your bankroll is ",
-        format!("{} Doubloons", bankroll).cyan().bold(),
+        render_currency(bankroll),
         ".\n"
     );
 
@@ -410,7 +500,7 @@ fn main() {
         // Print balance
         println!(
             "Balance: {}",
-            format!("{} Doubloons", balance).cyan().bold() // TODO: Display most recent win/loss (e.g. +500 in green or -300 in red)
+            render_currency(balance) // TODO: Display most recent win/loss (e.g. +500 in green or -300 in red)
         );
 
         // Take wager input
@@ -422,15 +512,15 @@ fn main() {
         deal_new_hand(&mut house_hand, &mut used_cards);
 
         // * TEMP: Rig hands to test blackjack matching
-        player_hand[0] = Card {
-            rank: 10,
-            suit: Suit::Hearts,
-        };
-
-        player_hand[1] = Card {
-            rank: 1,
-            suit: Suit::Clubs,
-        };
+        //         player_hand[0] = Card {
+        //             rank: 10,
+        //             suit: Suit::Hearts,
+        //         };
+        //
+        //         player_hand[1] = Card {
+        //             rank: 1,
+        //             suit: Suit::Clubs,
+        //         };
 
         //         house_hand[0] = Card {
         //             rank: 10,
@@ -464,39 +554,42 @@ fn main() {
             clear_screen();
             println!("{}", banner);
 
-            match round_state {
-                RoundState::PlayerBlackjack => {
-                    balance += current_wager * 2;
+            // TODO: Use end screen print function here
+            print_round_end_screen(round_state, current_wager);
 
-                    println!("{}", "YOU HAVE A BLACKJACK!".green().bold());
-                    println!(
-                        "You won {}, instantly getting back double your wager!",
-                        format!("{} Doubloons", current_wager).cyan().bold()
-                    );
-                }
-                RoundState::HouseBlackjack => {
-                    println!("{}", "THE HOUSE HAS A BLACKJACK!".red().bold());
-                    println!(
-                        "You lost your wager of {} instantly.",
-                        format!("{} Doubloons", current_wager).cyan().bold()
-                    );
-                }
-                RoundState::BothBlackjack => {
-                    balance += current_wager;
-
-                    println!(
-                        "{}",
-                        "IT'S A PUSH! BOTH YOU AND THE HOUSE HAVE BLACKJACKS."
-                            .yellow()
-                            .bold()
-                    );
-                    println!(
-                        "You instantly got back your wager of {}.",
-                        format!("{} Doubloons", current_wager).cyan().bold()
-                    );
-                }
-                _ => (),
-            }
+            //             match round_state {
+            //                 RoundState::PlayerBlackjack => {
+            //                     balance += current_wager * 2;
+            //
+            //                     println!("{}", "YOU HAVE A BLACKJACK!".green().bold());
+            //                     println!(
+            //                         "You won {}, instantly getting back double your wager!",
+            //                         render_currency(current_wager)
+            //                     );
+            //                 }
+            //                 RoundState::HouseBlackjack => {
+            //                     println!("{}", "THE HOUSE HAS A BLACKJACK!".red().bold());
+            //                     println!(
+            //                         "You lost your wager of {} instantly.",
+            //                         render_currency(current_wager)
+            //                     );
+            //                 }
+            //                 RoundState::BothBlackjack => {
+            //                     balance += current_wager;
+            //
+            //                     println!(
+            //                         "{}",
+            //                         "IT'S A PUSH! BOTH YOU AND THE HOUSE HAVE BLACKJACKS."
+            //                             .yellow()
+            //                             .bold()
+            //                     );
+            //                     println!(
+            //                         "You instantly got back your wager of {}.",
+            //                         render_currency(current_wager)
+            //                     );
+            //                 }
+            //                 _ => (),
+            //             }
 
             println!();
             print_both_hands(&player_hand, &house_hand, false);

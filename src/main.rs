@@ -234,6 +234,28 @@ fn render_currency(amount: u128) -> String {
     format!("{}", format!("{} Doubloons", amount).cyan().bold())
 }
 
+/// Returns a String from the given number, separated by commas for readability.
+fn separate_by_comma(number: u128) -> String {
+    let reversed_number_string: String = number.to_string().chars().rev().collect::<String>();
+    let mut number_groups: Vec<String> = vec![];
+
+    for i in 0..reversed_number_string.len() {
+        dbg!(i);
+        dbg!((i + 1) % 3 == 0);
+        if (i + 1) % 3 == 0 {
+            number_groups.push(reversed_number_string[i - 2..=i].to_owned());
+            println!("@@@ pushed to number_groups");
+        } else if i + 3 > reversed_number_string.len() {
+        }
+    }
+
+    dbg!(&reversed_number_string);
+    dbg!(&reversed_number_string.len());
+    dbg!(&number_groups);
+
+    number_groups.join(",").chars().rev().collect::<String>()
+}
+
 /// Takes action input from the player for the current round, and returns the corresponding PlayerAction if it was valid and None otherwise.
 fn take_action_input() -> Option<PlayerAction> {
     let mut input = String::new();
@@ -510,10 +532,9 @@ fn main() {
 
     println!("{}{}{}", "Welcome to ", "WHITE QUEEN".magenta().bold(), "!");
     println!(
-        "{}{}{}",
-        "Your bankroll is ",
+        "Your bankroll is {}. (@@@ comma-separated: {})\n",
         render_currency(bankroll),
-        ".\n"
+        separate_by_comma(bankroll)
     );
 
     await_enter();
@@ -549,9 +570,9 @@ fn main() {
 
         // Update round state for player/house/both blackjack
         match (get_hand_sum(&player_hand), get_hand_sum(&house_hand)) {
+            (21, 21) => round_state = RoundState::BothBlackjack,
             (21, _) => round_state = RoundState::PlayerBlackjack,
             (_, 21) => round_state = RoundState::HouseBlackjack,
-            (21, 21) => round_state = RoundState::BothBlackjack,
             _ => (),
         }
 

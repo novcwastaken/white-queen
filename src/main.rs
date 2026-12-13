@@ -85,6 +85,16 @@ struct Card {
     rank: u8,
 }
 
+/// Stores the statistics of a game.
+struct GameStats {
+    round_count: i32,
+    win_count: i32,
+    loss_count: i32,
+    push_count: i32,
+    money_won: i32,
+    money_lost: i32,
+}
+
 /// Returns whether the command-line argument provided by the player as the bankroll was valid.
 fn validate_bankroll_argument(args: Vec<String>) -> Result<i32, InvalidArgError> {
     if args.len() < 2 {
@@ -484,7 +494,15 @@ fn main() {
 
     let mut round_state: RoundState;
     let mut game_end_type: Option<GameEndType> = None;
-    let is_game_ongoing: bool = true;
+
+    let mut game_stats: GameStats = GameStats {
+        round_count: 0,
+        win_count: 0,
+        loss_count: 0,
+        push_count: 0,
+        money_won: 0,
+        money_lost: 0,
+    };
 
     // Welcome
     clear_screen();
@@ -501,9 +519,12 @@ fn main() {
     await_enter();
 
     // Game loop (until exit)
-    'game_ongoing: while is_game_ongoing && game_end_type == None {
+    'game_ongoing: while game_end_type == None {
         // Reset round state
         round_state = RoundState::Ongoing;
+
+        // Update round count stat
+        game_stats.round_count += 1;
 
         // Clear & title
         clear_screen();
@@ -528,17 +549,17 @@ fn main() {
 
         // Update round state for player/house/both blackjack
         match (get_hand_sum(&player_hand), get_hand_sum(&house_hand)) {
-            (21, 21) => round_state = RoundState::BothBlackjack,
             (21, _) => round_state = RoundState::PlayerBlackjack,
             (_, 21) => round_state = RoundState::HouseBlackjack,
+            (21, 21) => round_state = RoundState::BothBlackjack,
             _ => (),
         }
 
         // Handle player blackjack, house blackjack, and push
         if vec![
-            RoundState::BothBlackjack,
             RoundState::PlayerBlackjack,
             RoundState::HouseBlackjack,
+            RoundState::BothBlackjack,
         ]
         .contains(&round_state)
         {
@@ -548,6 +569,20 @@ fn main() {
 
             // Print blackjack end screen
             print_round_end_screen(&round_state, current_wager, &player_hand, &house_hand);
+
+            // Update win/loss/push game stats
+            match round_state {
+                RoundState::PlayerBlackjack => {
+                    game_stats.win_count += 1;
+                    game_stats.money_won += current_wager
+                }
+                RoundState::HouseBlackjack => {
+                    game_stats.loss_count += 1;
+                    game_stats.money_lost += current_wager
+                }
+                RoundState::BothBlackjack => game_stats.push_count += 1,
+                _ => (), // Shouldn't happen
+            }
 
             round_state = RoundState::Over;
         }
@@ -580,6 +615,8 @@ fn main() {
                     // Bust
                     if get_hand_sum(&player_hand) > 21 {
                         round_state = RoundState::PlayerBust;
+                        game_stats.loss_count += 1;
+                        game_stats.money_lost += current_wager;
                     } else {
                         continue 'round_ongoing;
                     }
@@ -606,12 +643,19 @@ fn main() {
 
                 if house_hand_sum > 21 {
                     round_state = RoundState::HouseBust;
+                    game_stats.win_count += 1;
+                    game_stats.money_won += current_wager;
                 } else if player_hand_sum == house_hand_sum {
                     round_state = RoundState::Push;
+                    game_stats.push_count += 1;
                 } else if player_hand_sum > house_hand_sum {
                     round_state = RoundState::PlayerWin;
+                    game_stats.win_count += 1;
+                    game_stats.money_won += current_wager;
                 } else if player_hand_sum < house_hand_sum {
                     round_state = RoundState::HouseWin;
+                    game_stats.loss_count += 1;
+                    game_stats.money_lost += current_wager;
                 }
             }
 
@@ -629,14 +673,6 @@ fn main() {
 
             print_round_end_screen(&round_state, current_wager, &player_hand, &house_hand);
 
-            //             dbg!(&round_state);
-            //
-            //             println!(
-            //                 "@@@ Your sum: {}, house sum: {}",
-            //                 get_hand_sum(&player_hand),
-            //                 get_hand_sum(&house_hand)
-            //             );
-
             round_state = RoundState::Over;
 
             if balance == 0 {
@@ -645,10 +681,8 @@ fn main() {
             }
         }
 
+        // Prompt for new round
         if round_state == RoundState::Over && game_end_type == None {
-            // Prompt for new round
-            //println!();
-
             let mut another_round_input: String = String::new();
 
             'another_round_loop: while another_round_input != "y" && another_round_input != "n" {
@@ -690,7 +724,50 @@ fn main() {
         }
     }
 
-    println!("@@@ cool end screen!!");
+    println!(
+        "You've played {}.",
+        format!("{} rounds", game_stats.round_count).cyan().bold()
+    );
+    println!();
+
+    println!(
+        "You've won {} times.",
+        format!("{}", game_stats.win_count).green().bold()
+    );
+    println!(
+        "The house has won {} times.",
+        format!("{}", game_stats.loss_count).red().bold()
+    );
+    println!(
+        "It was a push {} times.",
+        format!("{}", game_stats.push_count).yellow().bold()
+    );
+    println!();
+
+    println!(
+        "You've won {}.",
+        format!("{} Doubloons", game_stats.money_won).green().bold()
+    );
+    println!(
+        "You've lost {}.",
+        format!("{} Doubloons", game_stats.money_lost).red().bold()
+    );
+    println!();
+
+    println!("Your bankroll was {}.", render_currency(bankroll));
+    println!("You've ended with {}.", render_currency(balance));
+    // Stats:
+    // - number of rounds
+    //
+    // - number of wins
+    // - number of losses
+    // - number of pushes
+    //
+    // - money won
+    // - money lost
+    //
+    // - bankroll
+    // - money at the end
 
     println!();
     await_enter();

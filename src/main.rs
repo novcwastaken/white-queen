@@ -91,18 +91,18 @@ struct GameStats {
     win_count: i32,
     loss_count: i32,
     push_count: i32,
-    money_won: i32,
-    money_lost: i32,
+    money_won: u128,
+    money_lost: u128,
 }
 
 /// Returns whether the command-line argument provided by the player as the bankroll was valid.
-fn validate_bankroll_argument(args: Vec<String>) -> Result<i32, InvalidArgError> {
+fn validate_bankroll_argument(args: Vec<String>) -> Result<u128, InvalidArgError> {
     if args.len() < 2 {
         return Err(InvalidArgError::NoArgument);
     }
 
-    let bankroll: i32;
-    match args[1].trim().parse::<i32>() {
+    let bankroll: u128;
+    match args[1].trim().parse::<u128>() {
         Err(_) => {
             return Err(InvalidArgError::NonNumberArgument);
         }
@@ -230,7 +230,7 @@ fn render_hand(hand: &Vec<Card>, hidden_indices: Option<Vec<usize>>) -> String {
 }
 
 /// Shorthand for rendering the display of the currency.
-fn render_currency(amount: i32) -> String {
+fn render_currency(amount: u128) -> String {
     format!("{}", format!("{} Doubloons", amount).cyan().bold())
 }
 
@@ -258,8 +258,8 @@ fn take_action_input() -> Option<PlayerAction> {
 }
 
 /// Takes wager input from the player for the current round, and returns the wager. It harasses the player until they enter a valid wager.
-fn take_wager_input(balance: i32) -> i32 {
-    let mut wager: i32 = 0;
+fn take_wager_input(balance: u128) -> u128 {
+    let mut wager: u128 = 0;
     let mut input: String = String::new();
 
     while wager > balance || wager < 1 {
@@ -321,7 +321,7 @@ fn print_both_hands(player_hand: &Vec<Card>, house_hand: &Vec<Card>, house_hole_
 /// Prints the round end screen based on the round state and wager.
 fn print_round_end_screen(
     round_state: &RoundState,
-    current_wager: i32,
+    current_wager: u128,
     player_hand: &Vec<Card>,
     house_hand: &Vec<Card>,
 ) {
@@ -475,7 +475,7 @@ fn main() {
     let args: Vec<String> = env::args().collect();
 
     // Validate argument input
-    let bankroll: i32;
+    let bankroll: u128;
     match validate_bankroll_argument(args) {
         Ok(bet) => bankroll = bet,
         Err(e) => {
@@ -489,8 +489,8 @@ fn main() {
     let mut house_hand: Vec<Card> = Vec::new();
     let mut used_cards: Vec<Card> = Vec::new();
 
-    let mut balance: i32 = bankroll;
-    let mut current_wager: i32;
+    let mut balance: u128 = bankroll;
+    let mut current_wager: u128;
 
     let mut round_state: RoundState;
     let mut game_end_type: Option<GameEndType> = None;
@@ -715,15 +715,16 @@ fn main() {
     println!("{}", banner);
 
     match game_end_type {
-        None => (), // This shouldn't happen
         Some(GameEndType::PlayerQuit) => {
             println!("{}", "SEE YOU! THANKS FOR PLAYING!".magenta().bold());
         }
         Some(GameEndType::PlayerBankrupt) => {
             println!("{}", "GAME OVER! YOU'VE GONE BANKRUPT!".red().bold());
         }
+        None => (), // This shouldn't happen
     }
 
+    // Stats
     println!(
         "You've played {}.",
         format!("{} rounds", game_stats.round_count).cyan().bold()
@@ -756,18 +757,6 @@ fn main() {
 
     println!("Your bankroll was {}.", render_currency(bankroll));
     println!("You've ended with {}.", render_currency(balance));
-    // Stats:
-    // - number of rounds
-    //
-    // - number of wins
-    // - number of losses
-    // - number of pushes
-    //
-    // - money won
-    // - money lost
-    //
-    // - bankroll
-    // - money at the end
 
     println!();
     await_enter();

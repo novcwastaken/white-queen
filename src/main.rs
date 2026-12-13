@@ -19,7 +19,6 @@ enum PlayerAction {
     Hit,
     Stand,
     Double,
-    //Split, // Just don't
 }
 
 #[derive(Debug, PartialEq)]
@@ -310,26 +309,18 @@ fn print_both_hands(player_hand: &Vec<Card>, house_hand: &Vec<Card>, house_hole_
 }
 
 /// Prints the round end screen based on the round state and wager.
-fn print_round_end_screen(round_state: RoundState, current_wager: i32) {
-    let mut title_text = String::new();
-    let mut body_text = String::new();
-    let mut polarity: GameEndPolarity = GameEndPolarity::Neutral;
+fn print_round_end_screen(
+    round_state: &RoundState,
+    current_wager: i32,
+    player_hand: &Vec<Card>,
+    house_hand: &Vec<Card>,
+) {
+    let mut title_text: String;
+    let body_text: String;
+    let polarity: GameEndPolarity;
 
+    // Tower of death
     match round_state {
-        // Cases to handle:
-        //
-        // -- BLACKJACK
-        // 1. House blackjack
-        // 2. Player blackjack
-        // 3. Blackjack push
-        //
-        // -- REGULAR
-        // 1. Player bust
-        // 2. Player win (greater sum than house)
-        // 3. House win (greater sum than player)
-        // 4. House bust
-        // 5. Push
-
         // Handle blackjacks first
         RoundState::PlayerBlackjack => {
             title_text = "You have a blackjack!".to_owned();
@@ -349,9 +340,29 @@ fn print_round_end_screen(round_state: RoundState, current_wager: i32) {
             title_text = "You busted! Your hand's sum went over 21.".to_owned();
             polarity = GameEndPolarity::Negative;
         }
+        RoundState::PlayerWin => {
+            title_text = "You won! Your hand's sum is greater than the house's.".to_owned();
+            polarity = GameEndPolarity::Positive;
+        }
+        RoundState::HouseWin => {
+            title_text = "You lost! Your hand's sum is less than the house's.".to_owned();
+            polarity = GameEndPolarity::Negative;
+        }
+        RoundState::HouseBust => {
+            title_text = "The house busted! Their hand's sum went over 21.".to_owned();
+            polarity = GameEndPolarity::Positive;
+        }
+        RoundState::Push => {
+            title_text =
+                "It's a push! The sums of your hand and the house's hand are equal.".to_owned();
+            polarity = GameEndPolarity::Neutral;
+        }
 
         // Catastrophic failure that shouldn't happen
-        _ => (),
+        _ => {
+            dbg!(&round_state);
+            panic!("print_round_end_screen() was called with the wrong round state! See above.");
+        }
     }
 
     // All caps and bold formatting (this has to go BEFORE the coloring)
@@ -382,6 +393,8 @@ fn print_round_end_screen(round_state: RoundState, current_wager: i32) {
     // Print the output
     println!("{}", title_text);
     println!("{}", body_text);
+    println!();
+    print_both_hands(&player_hand, &house_hand, false);
 }
 
 impl Card {
@@ -471,7 +484,7 @@ fn main() {
 
     let mut round_state: RoundState;
     let mut game_end_type: Option<GameEndType> = None;
-    let mut is_game_ongoing: bool = true;
+    let is_game_ongoing: bool = true;
 
     // Welcome
     clear_screen();
@@ -511,27 +524,6 @@ fn main() {
         deal_new_hand(&mut player_hand, &mut used_cards);
         deal_new_hand(&mut house_hand, &mut used_cards);
 
-        // * TEMP: Rig hands to test blackjack matching
-        //         player_hand[0] = Card {
-        //             rank: 10,
-        //             suit: Suit::Hearts,
-        //         };
-        //
-        //         player_hand[1] = Card {
-        //             rank: 1,
-        //             suit: Suit::Clubs,
-        //         };
-
-        //         house_hand[0] = Card {
-        //             rank: 10,
-        //             suit: Suit::Diamonds,
-        //         };
-        //
-        //         house_hand[1] = Card {
-        //             rank: 1,
-        //             suit: Suit::Spades,
-        //         };
-
         // TODO: Add double (introduce new variable `has_hit` and check if it's false) (not `hit_count: i8` because a bool is more memory-efficient)
 
         // Update round state for player/house/both blackjack
@@ -554,45 +546,8 @@ fn main() {
             clear_screen();
             println!("{}", banner);
 
-            // TODO: Use end screen print function here
-            print_round_end_screen(round_state, current_wager);
-
-            //             match round_state {
-            //                 RoundState::PlayerBlackjack => {
-            //                     balance += current_wager * 2;
-            //
-            //                     println!("{}", "YOU HAVE A BLACKJACK!".green().bold());
-            //                     println!(
-            //                         "You won {}, instantly getting back double your wager!",
-            //                         render_currency(current_wager)
-            //                     );
-            //                 }
-            //                 RoundState::HouseBlackjack => {
-            //                     println!("{}", "THE HOUSE HAS A BLACKJACK!".red().bold());
-            //                     println!(
-            //                         "You lost your wager of {} instantly.",
-            //                         render_currency(current_wager)
-            //                     );
-            //                 }
-            //                 RoundState::BothBlackjack => {
-            //                     balance += current_wager;
-            //
-            //                     println!(
-            //                         "{}",
-            //                         "IT'S A PUSH! BOTH YOU AND THE HOUSE HAVE BLACKJACKS."
-            //                             .yellow()
-            //                             .bold()
-            //                     );
-            //                     println!(
-            //                         "You instantly got back your wager of {}.",
-            //                         render_currency(current_wager)
-            //                     );
-            //                 }
-            //                 _ => (),
-            //             }
-
-            println!();
-            print_both_hands(&player_hand, &house_hand, false);
+            // Print blackjack end screen
+            print_round_end_screen(&round_state, current_wager, &player_hand, &house_hand);
 
             round_state = RoundState::Over;
         }
@@ -604,6 +559,7 @@ fn main() {
             println!("{}", banner);
 
             // Display balance & wager
+            println!("{}", "NEW ROUND".magenta().bold());
             println!(
                 "Balance: {}",
                 format!("{} Doubloons", balance).cyan().bold(),
@@ -637,12 +593,9 @@ fn main() {
             // Showdown
             clear_screen();
             println!("{}", banner);
-            println!("{}", "@@@ ROUND OVER!".magenta().bold());
 
             // Update round state for showdown (player bust is already handled at the hit action)
-            if round_state == RoundState::PlayerBust {
-                println!("@@@ player bust, you fucking suck bootycheeks lmao");
-            } else {
+            if round_state != RoundState::PlayerBust {
                 // Deal the remaining cards for the house
                 while get_hand_sum(&house_hand) <= 17 {
                     house_hand.push(generate_card(&mut used_cards));
@@ -674,18 +627,21 @@ fn main() {
                 _ => (),
             }
 
-            dbg!(&round_state);
+            print_round_end_screen(&round_state, current_wager, &player_hand, &house_hand);
 
-            println!(
-                "@@@ Your sum: {}, house sum: {}",
-                get_hand_sum(&player_hand),
-                get_hand_sum(&house_hand)
-            );
+            //             dbg!(&round_state);
+            //
+            //             println!(
+            //                 "@@@ Your sum: {}, house sum: {}",
+            //                 get_hand_sum(&player_hand),
+            //                 get_hand_sum(&house_hand)
+            //             );
 
             round_state = RoundState::Over;
 
             if balance == 0 {
                 game_end_type = Some(GameEndType::PlayerBankrupt);
+                await_enter();
             }
         }
 
@@ -727,10 +683,10 @@ fn main() {
     match game_end_type {
         None => (), // This shouldn't happen
         Some(GameEndType::PlayerQuit) => {
-            println!("{}", "SEE YOU!".magenta().bold());
+            println!("{}", "SEE YOU! THANKS FOR PLAYING!".magenta().bold());
         }
         Some(GameEndType::PlayerBankrupt) => {
-            println!("{}", "YOU'VE GONE BANKRUPT!".red().bold());
+            println!("{}", "GAME OVER! YOU'VE GONE BANKRUPT!".red().bold());
         }
     }
 

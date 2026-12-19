@@ -240,18 +240,17 @@ fn separate_by_comma(number: u128) -> String {
     let mut number_groups: Vec<String> = vec![];
 
     for i in 0..reversed_number_string.len() {
-        dbg!(i);
-        dbg!((i + 1) % 3 == 0);
         if (i + 1) % 3 == 0 {
             number_groups.push(reversed_number_string[i - 2..=i].to_owned());
-            println!("@@@ pushed to number_groups");
-        } else if i + 3 > reversed_number_string.len() {
         }
     }
 
-    dbg!(&reversed_number_string);
-    dbg!(&reversed_number_string.len());
-    dbg!(&number_groups);
+    if reversed_number_string.len() % 3 != 0 {
+        number_groups.push(
+            reversed_number_string[number_groups.len() * 3..reversed_number_string.len()]
+                .to_owned(),
+        );
+    }
 
     number_groups.join(",").chars().rev().collect::<String>()
 }

@@ -264,13 +264,18 @@ fn separate_by_comma(number: u128) -> String {
 }
 
 /// Takes action input from the player for the current round, and returns the corresponding PlayerAction if it was valid and None otherwise.
-fn take_action_input() -> Option<PlayerAction> {
-    // TODO: ADD d FOR DOUBLE
+fn take_action_input(is_eligible_for_double: bool) -> Option<PlayerAction> {
     let mut input = String::new();
     let mut is_input_valid: bool = false;
 
+    let input_prompt: String = if is_eligible_for_double {
+        "Enter action [h/s/d]: ".to_owned()
+    } else {
+        format!("Enter action [h/s/{}]: ", "d".red().dimmed())
+    };
+
     while !is_input_valid {
-        print!("Enter action [h/s]: ");
+        print!("{}", input_prompt);
         io::stdout().flush().unwrap();
 
         input.clear();
@@ -279,20 +284,35 @@ fn take_action_input() -> Option<PlayerAction> {
             .expect("Failed to read input!");
 
         input = String::from(input.trim().to_ascii_lowercase());
-        is_input_valid = input != "" && "hs".contains(input.as_str());
+        is_input_valid = input != "" && "hsd".contains(input.as_str());
 
+        // Account for doubling eligibility
+        if input == "d" && !is_eligible_for_double {
+            is_input_valid = false;
+        }
+
+        // Color the invalid input red
         if !is_input_valid {
             println!(
-                "{}Enter action [h/s]: {}",
+                "{}{}{}",
                 term_cursor::Goto(0, term_cursor::get_pos().unwrap().1 - 1),
+                input_prompt,
                 input.red()
             );
+
+            if !is_eligible_for_double {
+                println!(
+                    "{}",
+                    "You're no longer eligible for doubling in this round!".red()
+                );
+            }
         }
     }
 
     match input.as_str() {
         "h" => Some(PlayerAction::Hit),
         "s" => Some(PlayerAction::Stand),
+        "d" => Some(PlayerAction::Double),
         _ => None,
     }
 }
@@ -578,10 +598,7 @@ fn main() {
         println!("{}", "NEW ROUND".magenta().bold());
 
         // Print balance
-        println!(
-            "Balance: {}",
-            render_currency(balance) // TODO: Display most recent win/loss (e.g. +500 in green or -300 in red)
-        );
+        println!("Balance: {}", render_currency(balance));
 
         // Take wager input
         current_wager = take_wager_input(balance);
@@ -590,8 +607,6 @@ fn main() {
         // Deal hands
         deal_new_hand(&mut player_hand, &mut used_cards);
         deal_new_hand(&mut house_hand, &mut used_cards);
-
-        // TODO: Add double (introduce new variable `has_hit` and check if it's false) (not `hit_count: i8` because a bool is more memory-efficient)
 
         // Update round state for player/house/both blackjack
         match (get_hand_sum(&player_hand), get_hand_sum(&house_hand)) {
@@ -633,8 +648,11 @@ fn main() {
             round_state = RoundState::Over;
         }
 
+        let mut is_eligible_for_double: bool = true;
+        let mut has_doubled: bool = false;
+
         // Hitting loop (round loop)
-        'round_ongoing: while round_state == RoundState::Ongoing {
+        'round_ongoing: while round_state == RoundState::Ongoing && !has_doubled {
             // Clear & title
             clear_screen();
             println!("{}", banner);
@@ -656,23 +674,40 @@ fn main() {
             print_both_hands(&player_hand, &house_hand, true);
 
             // Take input
-            match take_action_input() {
+            match take_action_input(is_eligible_for_double) {
                 Some(PlayerAction::Hit) => {
                     player_hand.push(generate_card(&mut used_cards));
+                    is_eligible_for_double = false;
 
-                    // Bust
-                    if get_hand_sum(&player_hand) > 21 {
-                        round_state = RoundState::PlayerBust;
-                        game_stats.loss_count += 1;
-                        game_stats.money_lost += current_wager;
-                    } else {
+                    if get_hand_sum(&player_hand) <= 21 {
                         continue 'round_ongoing;
                     }
                 }
                 Some(PlayerAction::Stand) => {
                     round_state = RoundState::PlayerStand;
                 }
+                Some(PlayerAction::Double) => {
+                    if balance >= current_wager {
+                        balance = balance.saturating_sub(current_wager);
+                        current_wager *= 2;
+
+                        player_hand.push(generate_card(&mut used_cards));
+                        has_doubled = true;
+                    } else {
+                        println!("\n{}", "You can't afford to double!".red());
+                        await_enter();
+
+                        continue 'round_ongoing;
+                    }
+                }
                 _ => (),
+            }
+
+            // Check for bust
+            if get_hand_sum(&player_hand) > 21 {
+                round_state = RoundState::PlayerBust;
+                game_stats.loss_count += 1;
+                game_stats.money_lost += current_wager;
             }
 
             // Showdown

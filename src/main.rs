@@ -231,7 +231,12 @@ fn render_hand(hand: &Vec<Card>, hidden_indices: Option<Vec<usize>>) -> String {
 
 /// Shorthand for rendering the display of the currency.
 fn render_currency(amount: u128) -> String {
-    format!("{}", format!("{} Doubloons", amount).cyan().bold())
+    format!(
+        "{}",
+        format!("{} Doubloons", separate_by_comma(amount))
+            .cyan()
+            .bold()
+    )
 }
 
 /// Returns a String from the given number, separated by commas for readability.
@@ -239,12 +244,14 @@ fn separate_by_comma(number: u128) -> String {
     let reversed_number_string: String = number.to_string().chars().rev().collect::<String>();
     let mut number_groups: Vec<String> = vec![];
 
+    // Add all possible groups of 3 first
     for i in 0..reversed_number_string.len() {
         if (i + 1) % 3 == 0 {
             number_groups.push(reversed_number_string[i - 2..=i].to_owned());
         }
     }
 
+    // Then add the remainder
     if reversed_number_string.len() % 3 != 0 {
         number_groups.push(
             reversed_number_string[number_groups.len() * 3..reversed_number_string.len()]
@@ -252,6 +259,7 @@ fn separate_by_comma(number: u128) -> String {
         );
     }
 
+    // Return the number groups reversed, joined by commas
     number_groups.join(",").chars().rev().collect::<String>()
 }
 
@@ -530,11 +538,7 @@ fn main() {
     println!("{}", banner);
 
     println!("{}{}{}", "Welcome to ", "WHITE QUEEN".magenta().bold(), "!");
-    println!(
-        "Your bankroll is {}. (@@@ comma-separated: {})\n",
-        render_currency(bankroll),
-        separate_by_comma(bankroll)
-    );
+    println!("Your bankroll is {}.\n", render_currency(bankroll),);
 
     await_enter();
 
@@ -622,7 +626,9 @@ fn main() {
 
             println!(
                 "Wager: {}\n",
-                format!("{} Doubloons", current_wager).yellow().bold(),
+                format!("{} Doubloons", separate_by_comma(current_wager))
+                    .yellow()
+                    .bold(),
             );
 
             print_both_hands(&player_hand, &house_hand, true);
@@ -767,11 +773,15 @@ fn main() {
 
     println!(
         "You've won {}.",
-        format!("{} Doubloons", game_stats.money_won).green().bold()
+        format!("{} Doubloons", separate_by_comma(game_stats.money_won))
+            .green()
+            .bold()
     );
     println!(
         "You've lost {}.",
-        format!("{} Doubloons", game_stats.money_lost).red().bold()
+        format!("{} Doubloons", separate_by_comma(game_stats.money_lost))
+            .red()
+            .bold()
     );
     println!();
 

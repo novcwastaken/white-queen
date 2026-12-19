@@ -265,9 +265,11 @@ fn separate_by_comma(number: u128) -> String {
 
 /// Takes action input from the player for the current round, and returns the corresponding PlayerAction if it was valid and None otherwise.
 fn take_action_input() -> Option<PlayerAction> {
+    // TODO: ADD d FOR DOUBLE
     let mut input = String::new();
+    let mut is_input_valid: bool = false;
 
-    while input == "" || !("hs".contains(input.as_str())) {
+    while !is_input_valid {
         print!("Enter action [h/s]: ");
         io::stdout().flush().unwrap();
 
@@ -277,6 +279,15 @@ fn take_action_input() -> Option<PlayerAction> {
             .expect("Failed to read input!");
 
         input = String::from(input.trim().to_ascii_lowercase());
+        is_input_valid = input != "" && "hs".contains(input.as_str());
+
+        if !is_input_valid {
+            println!(
+                "{}Enter action [h/s]: {}",
+                term_cursor::Goto(0, term_cursor::get_pos().unwrap().1 - 1),
+                input.red()
+            );
+        }
     }
 
     match input.as_str() {
@@ -289,9 +300,10 @@ fn take_action_input() -> Option<PlayerAction> {
 /// Takes wager input from the player for the current round, and returns the wager. It harasses the player until they enter a valid wager.
 fn take_wager_input(balance: u128) -> u128 {
     let mut wager: u128 = 0;
+    let mut is_wager_valid: bool = false;
     let mut input: String = String::new();
 
-    while wager > balance || wager < 1 {
+    while !is_wager_valid {
         print!("Wager: ");
         io::stdout().flush().unwrap();
 
@@ -304,6 +316,16 @@ fn take_wager_input(balance: u128) -> u128 {
             Ok(w) => w,
             Err(_) => 0,
         };
+
+        is_wager_valid = wager <= balance && wager > 0;
+
+        if !is_wager_valid {
+            print!(
+                "{}Wager: {}",
+                term_cursor::Goto(0, term_cursor::get_pos().unwrap().1 - 1),
+                input.red()
+            );
+        }
     }
 
     wager
